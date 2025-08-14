@@ -1,19 +1,26 @@
-from django.shortcuts import render
 from rest_framework import viewsets, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from .models import Post, Comment, Like, PostImage
 from .serializers import PostSerializer, CommentSerializer
-
+from .permissions import IsAuthor
 
 class PostViewSet(viewsets.ModelViewSet):
     queryset = Post.objects.all().order_by('-created_at')
     serializer_class = PostSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
+    def get_permissions(self):
+        if self.action in ['update', 'partial_update', 'destroy']:
+            return [IsAuthor()]
+        return [permission() for permission in self.permission_classes]
+
     def perform_create(self, serializer):
-        serializer.save(author=self.request.user)
+        post = serializer.save(author=self.request.user)
+        # принимаем несколько файлов под ключом "images"
+        for f in self.request.FILES.getlist('images'):
+            PostImage.objects.create(post=post, image=f)
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def like(self, request, pk=None):
